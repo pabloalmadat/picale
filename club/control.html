@@ -49,14 +49,15 @@ input{width:100%;height:46px;border-radius:10px;border:1px solid var(--line2);ba
 </head>
 <body>
 <script>if (/[?&]app=1/.test(location.search)) document.write('<style>.top>div:first-child{visibility:hidden;height:0}.top{padding-top:6px;padding-bottom:6px}</style>');</script>
+<script>if (/[?&]embed=1/.test(location.search)) document.write('<style>.top>div:first-child{visibility:hidden;height:0}.top{padding-top:6px;padding-bottom:6px}#courtsBox{display:none}.wrap h2.n2{display:none}</style>');</script>
 <div class="top">
   <div><div class="logo">PÍCALE<span>.</span> <span style="color:var(--text);font-size:18px">MARCADOR</span></div><div class="sub" id="clubName">—</div></div>
   <span class="pill" id="net"><i></i><span>—</span></span>
 </div>
 
 <div class="wrap">
-  <h2>1 · CANCHA</h2>
-  <div class="courts" id="courts"></div>
+  <div id="courtsBox"><h2>1 · CANCHA</h2>
+  <div class="courts" id="courts"></div></div>
 
   <!-- ELEGIR PARTIDO -->
   <div id="pick">
@@ -222,6 +223,8 @@ function finish(){
 
 drawCourts(); scanLive(); load();
 setInterval(function(){ if (!match) bookings(); }, 60000);
+
+P.gate('usuario');
 </script>
 </body>
 </html>

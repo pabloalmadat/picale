@@ -90,6 +90,9 @@
       S.demo = /[?&]demo=1/.test(location.search);
       // QR escaneado con la cámara normal: /c/<código> manda aquí con ?qr=<código>
       var qp = new URLSearchParams(location.search), qr = qp.get('qr');
+      // Vienen del marcador o del panel del club (/club/...): al entrar, regresan ahí
+      var vv = qp.get('volver');
+      if (vv && /^\/(club\/[a-z]+|clubs)\.html/.test(vv)) S.volver = vv;
       if (qr) {
         S.pendingQR = CFG.WEB + '/c/' + qr;
         qp.delete('qr');
@@ -124,6 +127,7 @@
     if (hash && location.hash !== hash) location.hash = hash; else route();
   }
   function afterLogin() {
+    if (S.volver) { var v = S.volver; S.volver = null; location.href = v; return; }
     registerPush();
     initPurchases();
     var h = location.hash;

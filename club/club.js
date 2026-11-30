@@ -149,4 +149,46 @@
     },
     esc: function (s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]; }); }
   };
+
+  // ── Acceso con cuenta PÍCALE ──
+  // nivel 'usuario': cualquier cuenta (marcador). nivel 'admin': administrador del club o de PÍCALE (panel).
+  // La sesión es la misma de PÍCALE AI (picalereplay.com/ai), guardada en este navegador.
+  P.token = function () { try { return localStorage.getItem('picale_token'); } catch (e) { return null; } };
+  P.salir = function () { try { localStorage.removeItem('picale_token'); localStorage.removeItem('picale_user'); } catch (e) {} location.reload(); };
+  P.gate = function (nivel) {
+    if (/[?&]app=1/.test(location.search)) return;   // dentro de la app PÍCALE ya entraron con su cuenta
+    var cl = P.club(), aqui = location.pathname + location.search, tgt = '';
+    // Dentro de la página de la cancha (iframe): al entrar regresa a esa página
+    try { if (window.top !== window) { aqui = window.top.location.pathname + window.top.location.search; tgt = ' target="_top"'; } } catch (e) {}
+    var box = document.createElement('div');
+    box.id = 'gate';
+    box.setAttribute('style', 'position:fixed;inset:0;z-index:999;background:#0A0A0A;display:flex;align-items:flex-start;justify-content:center;padding:48px 24px 24px;overflow:auto');
+    var show = function (html) { box.innerHTML = '<div style="max-width:420px;width:100%;text-align:center">' +
+      '<div class="logo" style="font-size:34px">PÍCALE<span>.</span></div>' +
+      '<div class="sub" style="margin:4px 0 26px">' + P.esc(cl.name) + '</div>' + html + '</div>'; };
+    var login = function (msg) {
+      var v = encodeURIComponent(aqui);
+      show('<h2 style="font-family:var(--display);font-size:30px;letter-spacing:1px;margin:0 0 8px">' + msg + '</h2>' +
+        '<p class="sub" style="margin:0 0 22px">Entra con tu cuenta PÍCALE. Si no tienes, créala gratis en un minuto.</p>' +
+        '<a class="btn" style="display:flex;justify-content:center;margin-bottom:10px" href="/ai/?volver=' + v + '#/login"' + tgt + '>ENTRAR</a>' +
+        '<a class="btn ghost" style="display:flex;justify-content:center" href="/ai/?registro=1&volver=' + v + '#/login"' + tgt + '>CREAR CUENTA</a>');
+    };
+    document.body.appendChild(box);
+    show('<p class="sub">Revisando tu cuenta…</p>');
+    var t = P.token();
+    if (!t) return login(nivel === 'admin' ? 'Panel del club' : 'Para mover el marcador');
+    var H = { headers: { Authorization: 'Bearer ' + t } };
+    return json(API + (nivel === 'admin' ? '/ai/me/roles' : '/api/v1/auth/me'), H).then(function (r) {
+      if (nivel === 'admin' && !(r.is_admin || (r.clubs || []).some(function (c) { return c.club_id === cl.id; }))) {
+        show('<h2 style="font-family:var(--display);font-size:30px;margin:0 0 8px">Sin acceso a este club</h2>' +
+          '<p class="sub" style="margin:0 0 22px">Tu cuenta no es administradora de ' + P.esc(cl.name) + '. Pide a PÍCALE que te dé acceso.</p>' +
+          '<button class="btn ghost" style="width:100%" onclick="PICALE_CLUB.salir()">Entrar con otra cuenta</button>');
+        return;
+      }
+      box.remove();
+    }).catch(function (e) {
+      if (e && (e.status === 401 || e.status === 403)) { try { localStorage.removeItem('picale_token'); } catch (x) {} return login('Tu sesión expiró'); }
+      box.remove();   // sin conexión con el servidor: no bloquea el marcador
+    });
+  };
 })();

@@ -93,6 +93,8 @@ html,body{height:100%;background:var(--bg);color:var(--text);font-family:var(--b
 /* ── SCORE OVERLAY (marcador sobre el stream) ── */
 .score-ovl-wrap{position:absolute;inset:0;overflow:hidden;pointer-events:none;z-index:2;}
 .score-ovl-wrap iframe{width:1920px;height:1080px;border:0;background:transparent;transform-origin:top left;pointer-events:none;}
+.club-ovl{position:absolute;top:3%;right:2.5%;width:13%;max-width:150px;min-width:56px;z-index:3;pointer-events:none;opacity:.92;filter:drop-shadow(0 2px 6px rgba(0,0,0,.6));display:none}
+.club-ovl img{display:block;width:100%;height:auto}
 .live-overlay{position:absolute;top:10px;left:10px;display:flex;align-items:center;gap:6px;background:rgba(0,0,0,.6);padding:4px 10px;border-radius:20px;}
 .live-label{font-family:var(--mono);font-size:10px;letter-spacing:1px;color:var(--green);}
 .live-status{padding:20px;text-align:center;color:var(--muted);font-size:13px;}
@@ -228,7 +230,7 @@ input[type=date]::-webkit-calendar-picker-indicator{filter:invert(1);opacity:.4;
     <div class="section-tabs">
       <div class="section-tab active" id="stab-live" onclick="selectSection('live')">EN VIVO</div>
       <div class="section-tab" id="stab-clips" onclick="selectSection('clips')">CLIPS</div>
-      <div class="section-tab" id="stab-matches" onclick="selectSection('matches')">PARTIDOS</div>
+      <div class="section-tab" id="stab-score" onclick="selectSection('score')">MARCADOR</div>
     </div>
     <a id="ai-club-cta" href="/ai/#/partido" style="display:flex;align-items:center;justify-content:space-between;margin:12px 16px 0;padding:14px 16px;background:rgba(94,232,122,.08);border:1px solid rgba(94,232,122,.35);border-radius:14px;text-decoration:none;color:var(--text);">
       <div>
@@ -252,6 +254,7 @@ input[type=date]::-webkit-calendar-picker-indicator{filter:invert(1);opacity:.4;
         <div class="score-ovl-wrap" id="score-ovl" style="display:none;">
           <iframe id="score-ovl-frame" allowtransparency="true"></iframe>
         </div>
+        <div class="club-ovl" id="club-ovl"><img id="club-ovl-img" alt=""></div>
         <div class="live-overlay"><span class="live-dot"></span><span class="live-label">EN VIVO</span></div>
         <div class="live-controls">
           <button class="live-ctrl-btn" onclick="toggleMute()" id="mute-btn" title="Silencio">
@@ -274,6 +277,7 @@ input[type=date]::-webkit-calendar-picker-indicator{filter:invert(1);opacity:.4;
     <!-- CLIPS -->
     <div id="section-clips" style="display:none;">
       <div id="clips-date-filter" style="display:none;padding:12px 16px 4px;"><div id="clips-day-pills" style="display:flex;gap:8px;overflow-x:auto;padding-bottom:8px;scrollbar-width:none;"></div><input type="date" id="clips-date-picker" style="background:var(--bg2);border:1px solid var(--border2);border-radius:8px;padding:6px 10px;color:var(--text);font-size:11px;width:100%;margin-top:4px;" oninput="_filterByDate(this.value)"></div><div id="clips-loading" class="loading-state">Cargando clips...</div>
+      <div style="margin:4px 16px 10px;font-size:12px;line-height:1.5;color:var(--muted)">🔘 <b style="color:var(--text)">Pícale al botón</b> de tu cancha después de un buen punto y en unos segundos tu jugada aparece aquí. Ábrela para verla, descargarla o compartirla.</div>
       <div id="clips-grid" class="clips-grid" style="display:none;"></div>
       <div id="clips-empty" class="empty-state" style="display:none;">
         <div class="empty-icon">🎬</div>
@@ -281,14 +285,10 @@ input[type=date]::-webkit-calendar-picker-indicator{filter:invert(1);opacity:.4;
       </div>
     </div>
 
-    <!-- MATCHES -->
-    <div id="section-matches" style="display:none;">
-      <div id="matches-loading" class="loading-state">Cargando partidos...</div>
-      <div id="matches-grid" class="matches-grid" style="display:none;"></div>
-      <div id="matches-empty" class="empty-state" style="display:none;">
-        <div class="empty-icon">🎥</div>
-        <div class="empty-text">No hay partidos grabados aún</div>
-      </div>
+    <!-- MARCADOR (misma página que /club/control.html, de la cancha elegida) -->
+    <div id="section-score" style="display:none;">
+      <div style="margin:12px 16px 0;font-size:12px;line-height:1.5;color:var(--muted)">Lleva el marcador de esta cancha desde tu cel: escoge tu partido de Playtomic (o <b style="color:var(--text)">Partido sin reserva</b>), dale <b style="color:var(--text)">Iniciar</b> y toca <b style="color:var(--text)">PUNTO</b> del lado que gana cada punto. Sale en la transmisión y en la pantalla de la cancha.</div>
+      <iframe id="score-frame" title="Marcador" style="display:block;width:100%;height:1150px;border:0;margin-top:8px;background:transparent"></iframe>
     </div>
 
     <div style="height:32px;"></div>
@@ -485,6 +485,7 @@ function openClub(id) {
 
   stopHLS();
   activeCourt = cfg.defaultCourt;
+  updateClubLogo();
   selectSection('live');
 }
 
@@ -574,19 +575,45 @@ function selectCourt(id) {
 
   if (activeSection === 'live') { loadLive(); updateTvLink(); }
   else if (activeSection === 'clips') loadClips();
-  else if (activeSection === 'matches') loadMatches();
+  else if (activeSection === 'score') loadScore();
+  updateCourtLinks();
 }
 
 // ── SECTION SELECT ──
 function selectSection(s) {
   activeSection = s;
-  ['live','clips','matches'].forEach(function(sec) {
+  ['live','clips','score'].forEach(function(sec) {
     document.getElementById('stab-'+sec).classList.toggle('active', sec === s);
     document.getElementById('section-'+sec).style.display = sec === s ? 'block' : 'none';
   });
   if (s === 'live') loadLive();
   else if (s === 'clips') loadClips();
-  else if (s === 'matches') loadMatches();
+  else if (s === 'score') loadScore();
+  updateCourtLinks();
+}
+
+// ── MARCADOR + IA de la cancha elegida ──
+var COURT_QR = { somos_c1:'dTRFPHuDmWLG', somos_c2:'y5haqZf7tRTT', somos_c3:'8V5stFgzgXuy', somos_c4:'Bwh6HxggVccv',
+  somos_c5:'uyDY5UDMf95q', somos_c6:'PUcLyRzmzCgY', somos_c7:'yikn26FUMPBw', somos_c8:'kV4wSHcYNABd', cuatro_c1:'fl3xtNyZhO83' };
+function courtNum(id) { var m = /_c(\d+)$/.exec(id || ''); return m ? m[1] : '1'; }
+function loadScore() {
+  var f = document.getElementById('score-frame');
+  var src = '/club/control.html?club=' + activeClub + '&cancha=' + courtNum(activeCourt) + '&embed=1';
+  if (f && f.getAttribute('src') !== src) f.setAttribute('src', src);
+}
+// Logo del club sobre la transmisión
+var CLUB_LOGO = { somos: '/assets/somos_logo_blanco.png' };
+function updateClubLogo() {
+  var w = document.getElementById('club-ovl'), im = document.getElementById('club-ovl-img'), src = CLUB_LOGO[activeClub];
+  if (!w || !im) return;
+  if (src) { if (im.getAttribute('src') !== src) im.setAttribute('src', src); im.alt = activeClub; w.style.display = 'block'; }
+  else w.style.display = 'none';
+}
+function updateCourtLinks() {
+  updateClubLogo();
+  var a = document.getElementById('ai-club-cta'), qr = COURT_QR[activeCourt];
+  if (a) a.href = qr ? '/c/' + qr : '/ai/#/partido';
+  try { history.replaceState(null, '', 'clubs.html?club=' + activeClub + '&cancha=' + courtNum(activeCourt) + (activeSection !== 'live' ? '&ver=' + activeSection : '')); } catch (e) {}
 }
 
 // ── HLS LIVE ──
@@ -848,8 +875,13 @@ function closeModal() {
 // ── Abrir club directo por ?club=xxx en la URL ──
 (function(){
   try{
-    var c = new URLSearchParams(location.search).get('club');
-    if(c && CLUBS_CONFIG[c]) openClub(c);
+    var q = new URLSearchParams(location.search), c = q.get('club');
+    var step = function(f){ try{ f(); }catch(e){ console.warn('link', e); } };
+    if(c && CLUBS_CONFIG[c]) step(function(){ openClub(c); });
+    // Link directo a una cancha: ?club=somos&cancha=3&ver=clips
+    var n = q.get('cancha'), ver = q.get('ver');
+    if(c && n && COURTS[c + '_c' + n]) step(function(){ selectCourt(c + '_c' + n); });
+    if(ver === 'clips' || ver === 'score') step(function(){ selectSection(ver); });
   }catch(e){}
 })();
 </script>
