@@ -64,6 +64,7 @@ input{width:100%;height:46px;border-radius:10px;border:1px solid var(--line2);ba
     <h2>2 · PARTIDO</h2>
     <div id="bookings"><div class="empty">Cargando reservas de Playtomic…</div></div>
     <button class="btn ghost" style="width:100%;margin-top:4px" onclick="manual()">Partido sin reserva</button>
+    <button class="btn ghost hidden" style="width:100%;margin-top:4px" id="backLive" onclick="backToLive()">← Volver al marcador</button>
 
     <div class="card form hidden" id="form">
       <div class="lbl" id="fTitle">JUGADORES</div>
@@ -97,6 +98,10 @@ input{width:100%;height:46px;border-radius:10px;border:1px solid var(--line2);ba
       <button class="btn ghost" onclick="ev('UNDO')">↶ DESHACER</button>
       <button class="btn ghost" onclick="ev('CHANGE_SERVER')">⇄ SAQUE</button>
       <button class="btn ghost" id="ovl" onclick="toggleOvl()">👁 OCULTAR</button>
+    </div>
+    <div class="tools" style="grid-template-columns:1fr 1fr">
+      <button class="btn ghost" onclick="editNames()">✎ NOMBRES</button>
+      <button class="btn ghost" onclick="changeMatch()">⟳ OTRO PARTIDO</button>
     </div>
     <div class="tools" style="grid-template-columns:1fr 1fr">
       <a class="btn ghost" id="tvLink" target="_blank">📺 PANTALLA</a>
@@ -161,10 +166,12 @@ function bookings(){
       return '<button class="card bk'+(b===now?' now':'')+'" data-i="'+i+'"><div><div class="t">'+P.hhmm(b.start)+' – '+P.hhmm(b.end)+'</div><div class="n">'+P.esc(names)+'</div></div>'+
         '<span class="tag'+(b===now?' now':'')+'">'+(b===now?'AHORA · ':'')+P.kind(b).toUpperCase()+'</span></button>';
     }).join('');
-    [].forEach.call(box.querySelectorAll('.bk'), function(el){ el.onclick=function(){ fill(window._list[+el.dataset.i]); }; });
+    [].forEach.call(box.querySelectorAll('.bk'), function(el){ el.onclick=function(){ var ed = editing; fill(window._list[+el.dataset.i]); if (ed) { editing = true; $('backLive').classList.remove('hidden'); $('start').textContent = 'GUARDAR Y EMPEZAR'; } }; });
   }).catch(function(){ box.innerHTML = '<div class="empty">No se pudo leer Playtomic. Puedes iniciar un partido sin reserva.</div>'; });
 }
+var editing = false;
 function fill(b){
+  editing = false; $('backLive').classList.add('hidden'); $('start').textContent = 'INICIAR MARCADOR';
   var t = P.teams(b);
   $('l1').value=t.L[0]||''; $('l2').value=t.L[1]||''; $('r1').value=t.R[0]||''; $('r2').value=t.R[1]||'';
   $('fTitle').textContent = b ? (P.kind(b).toUpperCase()+' · '+P.hhmm(b.start)+' – '+P.hhmm(b.end)) : 'PARTIDO SIN RESERVA';
@@ -172,11 +179,39 @@ function fill(b){
 }
 function manual(){ fill(null); }
 
+// ── Cambiar nombres o de partido con un marcador ya iniciado ──
+function zero(s){ return s && !(s.sets_left||s.sets_right||s.games_left||s.games_right) && (s.pts_left==0||s.pts_left=='0') && (s.pts_right==0||s.pts_right=='0'); }
+var warnEdit = false;
+function editNames(){
+  if (state && !zero(state) && !warnEdit) { warnEdit = true; toast('Ojo: cambiar nombres reinicia el marcador a 0. Toca ✎ otra vez'); setTimeout(function(){ warnEdit=false; }, 3500); return; }
+  warnEdit = false;
+  $('live').classList.add('hidden'); $('pick').classList.remove('hidden'); bookings();
+  var s = state || {};
+  $('l1').value = s.left_p1||''; $('l2').value = s.left_p2||''; $('r1').value = s.right_p1||''; $('r2').value = s.right_p2||'';
+  $('fTitle').textContent = 'EDITAR NOMBRES'; $('start').textContent = 'GUARDAR Y EMPEZAR';
+  editing = true; $('backLive').classList.remove('hidden');
+  $('form').classList.remove('hidden'); $('form').scrollIntoView({behavior:'smooth', block:'start'});
+}
+var warnChange = false;
+function changeMatch(){
+  if (!warnChange) { warnChange = true; toast('Toca ⟳ otra vez: se cierra este marcador y eliges otro partido'); setTimeout(function(){ warnChange=false; }, 3500); return; }
+  warnChange = false;
+  var id = match;
+  P.event(id, 'MATCH_FINISHED').catch(function(){}).then(function(){
+    if (sock) { sock.close(); sock = null; } match = null; state = null; editing = false; load();
+  });
+}
+function backToLive(){ editing = false; $('backLive').classList.add('hidden'); $('start').textContent = 'INICIAR MARCADOR'; $('pick').classList.add('hidden'); $('live').classList.remove('hidden'); }
+
 function start(){
   var f = { l1:$('l1').value.trim(), l2:$('l2').value.trim(), r1:$('r1').value.trim(), r2:$('r2').value.trim(), server:srv, mode:mode, stb:stb };
   if (!f.l1 || !f.r1) return toast('Pon al menos un jugador de cada pareja');
   $('start').disabled = true;
-  P.create(club, court, f).then(function(d){
+  var prev = editing ? match : null;
+  (prev ? P.event(prev, 'MATCH_FINISHED').catch(function(){}) : Promise.resolve()).then(function(){
+    editing = false; if (sock) { sock.close(); sock = null; } match = null;
+    return P.create(club, court, f);
+  }).then(function(d){
     if (!d.match_id) throw new Error();
     haptic(); toast('Marcador activo en la Cancha '+court.n); resume(d.match_id);
   }).catch(function(){ toast('No se pudo iniciar el marcador'); }).then(function(){ $('start').disabled = false; });
@@ -222,7 +257,7 @@ function finish(){
 }
 
 drawCourts(); scanLive(); load();
-setInterval(function(){ if (!match) bookings(); }, 60000);
+setInterval(function(){ if (!match || editing) bookings(); }, 60000);
 
 P.gate('usuario');
 </script>
