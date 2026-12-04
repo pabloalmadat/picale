@@ -69,11 +69,26 @@
       return arr.filter(function (b) { return st(b) > now && !/CANCEL/i.test(b.status || ''); })
         .sort(function (a, b) { return st(a) < st(b) ? -1 : 1; });
     },
-    isClass: function (b) { return !!b && (b.display_type === 'clase' || /clase|lesson|class/i.test(b.booking_type || '')); },
+    // Tipo de reserva para pantallas y marcador: clase · americana · reta · torneo · partido
+    cat: function (b) {
+      if (!b) return null;
+      var txt = [b.display_type, b.booking_type, b.activity_name, b.activity_type, b.name, b.title].filter(Boolean).join(' ');
+      if (/american/i.test(txt)) return 'americana';
+      if (b.display_type === 'clase' || /clase|lesson|class|academ|entren|clinic/i.test(txt)) return 'clase';
+      if (/reta|mixer|open\s*match|partido\s*abierto/i.test(txt)) return 'reta';
+      if (b.booking_type === 'TOURNAMENT' || b.display_type === 'torneo' || /torneo|tournament|liga|league/i.test(txt)) return 'reta';
+      return 'partido';
+    },
+    isClass: function (b) { return P.cat(b) === 'clase'; },
+    // Lo que se juega con marcador: partidos y reservas normales
+    isMatch: function (b) { return P.cat(b) === 'partido'; },
     kind: function (b) {
       if (!b) return 'Libre';
-      if (b.booking_type === 'TOURNAMENT') return 'Reta';
-      return ({ partido: 'Partido', reserva: 'Reserva', clase: 'Clase', torneo: 'Torneo' })[b.display_type] || 'Reserva';
+      var c = P.cat(b);
+      if (c === 'clase') return 'Clase';
+      if (c === 'americana') return 'Americana';
+      if (c === 'reta') return /reta/i.test(b.activity_name || '') ? 'Reta' : (b.display_type === 'torneo' || /torneo|tournament/i.test(b.activity_name || '') ? 'Torneo' : 'Reta');
+      return ({ partido: 'Partido', reserva: 'Reserva' })[b.display_type] || 'Partido';
     },
     teams: function (b) {
       // Quita los lugares vacíos que manda Playtomic ("Participante 1", "Jugador 2")
@@ -110,15 +125,35 @@
       });
     },
     event: function (id, type, source) { return post(API + '/api/v1/score/' + id + '/event', { type: type, source: source || 'celular' }); },
+    // Tiempo real: WebSocket + respaldo consultando cada 2 s (si el socket no manda nada,
+    // la página igual se actualiza sola, sin recargar)
     socket: function (id, onState) {
-      var ws, closed = false;
+      var ws, closed = false, last = '';
+      function push(st) {
+        if (!st || typeof st !== 'object') return;
+        var k = JSON.stringify(st);
+        if (k === last) return;
+        last = k; onState(st);
+      }
+      function pick(m) {
+        if (!m || typeof m !== 'object') return null;
+        if (m.state) return m.state;
+        if (m.data && m.data.state) return m.data.state;
+        if (m.data && m.data.pts_left !== undefined) return m.data;
+        if (m.pts_left !== undefined) return m;
+        return null;
+      }
       function open() {
         try { ws = new WebSocket('wss://api.picalereplay.com/api/v1/score/' + id + '/ws'); } catch (e) { return; }
-        ws.onmessage = function (e) { try { var m = JSON.parse(e.data); if (m.state) onState(m.state); } catch (x) {} };
+        ws.onmessage = function (e) { try { push(pick(JSON.parse(e.data))); } catch (x) {} };
         ws.onclose = function () { if (!closed) setTimeout(open, 2000); };
       }
       open();
-      return { close: function () { closed = true; try { ws.close(); } catch (e) {} } };
+      var poll = setInterval(function () {
+        if (closed || document.hidden) return;
+        P.match(id).then(function (d) { push(pick(d)); }).catch(function () {});
+      }, 2000);
+      return { close: function () { closed = true; clearInterval(poll); try { ws.close(); } catch (e) {} } };
     },
 
     // ── Transmisión: ¿llegan pedazos nuevos? (compara la secuencia en dos lecturas) ──

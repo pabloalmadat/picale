@@ -79,7 +79,7 @@ html,body{width:100%;height:100%;overflow:hidden;cursor:none}
       <div class="badge hidden" id="badge"></div>
     </div>
     <div id="cls" class="cls hidden">
-      <div><span class="tag">EN CURSO</span><h1>CLASE</h1><div class="who" id="cWho"></div>
+      <div><span class="tag">EN CURSO</span><h1 id="cTitle">CLASE</h1><div class="who" id="cWho"></div>
         <div class="tm" id="cTm"></div><div class="bar"><i id="cBar"></i></div></div>
       <div class="agenda" id="cNext"></div>
     </div>
@@ -131,7 +131,10 @@ function renderClass(){
   var b = curClass; if (!b) return;
   var t = P.teams(b), names = t.L.concat(t.R);
   var act = (b.activity_name || '').trim().replace(/^private class$/i, 'Clase privada').replace(/^group class$/i, 'Clase grupal');
-  $('cWho').textContent = names.length ? names.join(' · ') + (act ? '  ·  ' + act : '') : (act || 'Clase de pádel');
+  var c = P.cat(b), titulo = P.kind(b).toUpperCase();
+  $('cTitle').textContent = titulo;
+  if (c === 'clase') $('cWho').textContent = names.length ? names.join(' · ') + (act ? '  ·  ' + act : '') : (act || 'Clase de pádel');
+  else $('cWho').textContent = (act && act.toUpperCase() !== titulo ? act : '') || (names.length ? names.length + ' jugadores inscritos' : '');
   var now = mins(P.localIso()), a = mins(b.start), z = mins(b.end), left = z != null ? Math.max(0, z - now) : null;
   $('cTm').innerHTML = 'HASTA ' + P.hhmm(b.end) + (left != null ? '<span>faltan ' + (left >= 60 ? Math.floor(left / 60) + ' h ' + (left % 60) + ' min' : left + ' min') + '</span>' : '');
   $('cBar').style.width = (a != null && z > a ? Math.min(100, Math.max(0, (now - a) / (z - a) * 100)) : 0) + '%';
@@ -153,7 +156,8 @@ function agenda(){
   if (!club.playtomic) { $('agenda').innerHTML = ''; return; }
   P.today().then(function(d){
     var arr = P.bookingsFor(d, court.n), now = P.live(arr), list = (now ? [now] : []).concat(P.upcoming(arr)).slice(0, 4);
-    curClass = now && P.isClass(now) ? now : null;
+    curClass = now && !P.isMatch(now) ? now : null;      // clase, americana o reta: su propia vista
+    auto(now, arr);
     if (curClass) {
       var nx = P.upcoming(arr).slice(0, 3);
       $('cNext').innerHTML = '<div class="ttl">DESPUÉS EN ESTA CANCHA</div>' + (nx.length ? nx.map(function(b){
@@ -169,8 +173,48 @@ function agenda(){
     }).join('') : '<div class="bk"><div class="w">Sin más reservas hoy</div></div>');
   }).catch(function(){});
 }
+// ── Playtomic manda ──
+// Al empezar cada reserva de Playtomic la pantalla pone la cancha al día sola:
+//  · partido/reserva → cierra cualquier marcador viejo y arranca uno con los nombres de Playtomic
+//  · clase, americana o reta → cierra el marcador viejo y muestra esa vista
+// Al terminar la reserva, el marcador que se abrió solo se cierra solo.
+// Lo que alguien inicie a mano DURANTE una reserva (o sin reserva) se respeta.
+var AUTO_KEY = 'picale_auto_' + club.id + '_' + court.n, autoBusy = false;
+function autoGet(){ try { return JSON.parse(localStorage.getItem(AUTO_KEY) || '{}'); } catch(e){ return {}; } }
+function autoSet(o){ try { localStorage.setItem(AUTO_KEY, JSON.stringify(o)); } catch(e){} }
+function bkId(b){ return b ? String(b.booking_id || b.id || (b.start + '|' + b.end)) : null; }
+function auto(now, arr){
+  if (!club.playtomic || autoBusy) return;
+  var st = autoGet(), id = bkId(now);
+  autoBusy = true;
+  P.active(court).then(function(active){
+    // 1) Terminó la reserva de partido → se cierra el marcador de esa reserva
+    //    (aunque le hayan cambiado los nombres a mano durante la reserva)
+    if (st.booking && st.booking !== id) {
+      var done = function(){ autoSet({ handled: st.handled }); st = autoGet(); };
+      return active ? P.event(active, 'MATCH_FINISHED', 'pantalla').then(done, done) : done();
+    }
+  }).then(function(){
+    if (!now || st.handled === id) return;                 // sin reserva, o esta ya se atendió
+    return P.active(court).then(function(active){
+      var t = P.teams(now);
+      var same = function(s){ return s && (s.left_p1 || '') === (t.L[0] || 'Jugador 1') && (s.right_p1 || '') === (t.R[0] || 'Jugador 3'); };
+      var prev = active ? P.match(active).then(function(d){ return d && d.state; }).catch(function(){ return null; }) : Promise.resolve(null);
+      return prev.then(function(s){
+        if (active && P.isMatch(now) && same(s)) { autoSet({ handled: id, booking: id, match: active }); return; }   // ya lo iniciaron con estos nombres
+        var close = active ? P.event(active, 'MATCH_FINISHED', 'pantalla').catch(function(){}) : Promise.resolve();
+        return close.then(function(){
+          if (!P.isMatch(now)) { autoSet({ handled: id }); return; }                 // clase / americana / reta: sin marcador
+          return P.create(club, court, { l1: t.L[0], l2: t.L[1], r1: t.R[0], r2: t.R[1], server: 'left', mode: 'traditional', stb: false })
+            .then(function(d){ autoSet({ handled: id, booking: id, match: d && d.match_id }); });
+        });
+      });
+    });
+  }).catch(function(){}).then(function(){ autoBusy = false; check(); });
+}
+
 check(); agenda();
-setInterval(check, 5000); setInterval(function(){ if (!match) agenda(); }, 60000);
+setInterval(check, 5000); setInterval(agenda, 30000);
 // si la TV pierde conexión mucho tiempo, recarga sola
 setInterval(function(){ if (navigator.onLine) location.reload(); }, 6 * 3600 * 1000);
 document.body.onclick = function(){ document.documentElement.requestFullscreen && document.documentElement.requestFullscreen().catch(function(){}); };
