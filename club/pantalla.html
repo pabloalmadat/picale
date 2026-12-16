@@ -12,6 +12,12 @@ html,body{width:100%;height:100%;overflow:hidden;cursor:none}
 .hd{display:flex;align-items:center;justify-content:space-between;padding:3vh 4vw;border-bottom:1px solid var(--line)}
 .hd .logo{font-size:4.4vh;letter-spacing:.4vw}
 .hd .clublogo{height:12vh;margin:-1.5vh 0;width:auto;display:block}
+.hd .logos{display:flex;align-items:center;gap:2.2vw}
+.hd .logos .sep{width:1px;height:8vh;background:var(--line2)}
+.hd .evlogo{height:8.5vh;width:auto;display:block}
+.hd .right{display:flex;align-items:center;justify-content:flex-end;gap:2.2vw;min-width:16vw}
+.hd .pklogo{height:4.2vh;width:auto;display:block;opacity:.95}
+.hd .right .clock{min-width:0}
 .hd>div:first-child,.hd .clock{min-width:16vw}.hd .clock{text-align:right}
 .ft .pk{font-family:var(--display);color:var(--text);letter-spacing:.3vw}.ft .pk i{color:var(--green);font-style:normal}
 .hd .court{font-family:var(--display);font-size:5vh;letter-spacing:.3vw}
@@ -69,7 +75,7 @@ html,body{width:100%;height:100%;overflow:hidden;cursor:none}
 </head>
 <body>
 <div class="stage">
-  <div class="hd"><div id="brand"><div class="logo">PÍCALE<span>.</span></div></div><div class="court" id="court">CANCHA</div><div class="clock" id="clock">--:--</div></div>
+  <div class="hd"><div id="brand"><div class="logo">PÍCALE<span>.</span></div></div><div class="court" id="court">CANCHA</div><div class="right"><img class="pklogo" src="/assets/picale_logo_white.png" alt="PÍCALE" onerror="this.remove()"><div class="clock" id="clock">--:--</div></div></div>
   <div class="body">
     <div id="score" class="hidden">
       <div class="sb">
@@ -109,6 +115,9 @@ document.title = 'Cancha ' + court.n + ' · ' + club.name;
 if (court.qr) $('qr').src = '/assets/qr/' + court.qr + '.svg'; else document.querySelector('.ai .qr').style.display = 'none';
 // Logo del club arriba a la izquierda; PÍCALE pasa abajo
 if (club.logo) { $('brand').innerHTML = '<img class="clublogo" src="' + club.logo + '" alt="" onerror="this.outerHTML=\'<div class=logo>PÍCALE<span>.</span></div>\'">'; $('pk').classList.remove('hidden'); $('court').textContent = 'CANCHA ' + court.n; }
+if (club.eventLogos && club.eventLogos.length) {
+  $('brand').innerHTML = '<div class="logos">' + $('brand').innerHTML + club.eventLogos.map(function(u){ return '<span class="sep"></span><img class="evlogo" src="' + u + '" alt="" onerror="this.previousSibling&&this.previousSibling.remove();this.remove()">'; }).join('') + '</div>';
+}
 setInterval(function(){ $('clock').textContent = P.localIso().substring(11, 16); }, 1000);
 $('clock').textContent = P.localIso().substring(11, 16);
 
@@ -217,6 +226,22 @@ check(); agenda();
 setInterval(check, 5000); setInterval(agenda, 30000);
 // si la TV pierde conexión mucho tiempo, recarga sola
 setInterval(function(){ if (navigator.onLine) location.reload(); }, 6 * 3600 * 1000);
+// Se actualiza sola: cada 2 min revisa si se subió una versión nueva de la pantalla o de club.js
+(function(){
+  var huella = null;
+  function hash(t){ var h = 0; for (var i = 0; i < t.length; i++) { h = (h * 31 + t.charCodeAt(i)) | 0; } return t.length + ':' + h; }
+  function revisar(){
+    var u = '?v=' + Date.now();
+    Promise.all([fetch('pantalla.html' + u, { cache: 'no-store' }), fetch('club.js' + u, { cache: 'no-store' })])
+      .then(function(rs){ if (!rs[0].ok || !rs[1].ok) throw 0; return Promise.all([rs[0].text(), rs[1].text()]); })
+      .then(function(ts){
+        var h = hash(ts[0]) + '|' + hash(ts[1]);
+        if (huella === null) huella = h;
+        else if (h !== huella) location.reload();
+      }).catch(function(){});
+  }
+  revisar(); setInterval(revisar, 120000);
+})();
 document.body.onclick = function(){ document.documentElement.requestFullscreen && document.documentElement.requestFullscreen().catch(function(){}); };
 </script>
 </body>

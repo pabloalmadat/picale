@@ -5,6 +5,8 @@
   var CLUBS = {
     somos: {
       id: 'somos', name: 'Somos Pádel', playtomic: true, logo: '/assets/somos_logo_blanco.png',
+      // Logos de evento en las pantallas (quitar o vaciar cuando termine el evento)
+      eventLogos: ['/assets/trakas_logo.png'],
       courts: [
         { n: 1, uuid: '6bc0621c-f99a-4e1f-8971-d70155ea3383', key: '2111bf2250a5751d', qr: 'dTRFPHuDmWLG' },
         { n: 2, uuid: 'e1dc778e-831f-4fa4-bc86-d6a31a7de1d1', key: 'e6835934e7a68e22', qr: 'y5haqZf7tRTT' },
