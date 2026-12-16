@@ -51,6 +51,13 @@
             d.bookings.forEach(function (b) { var k = String(b.court_num); (d.by_court[k] = d.by_court[k] || []).push(b); });
           }
           if (!d || !d.by_court) throw new Error('respuesta sin reservas: ' + JSON.stringify(d).slice(0, 120));
+          // Playtomic manda las horas en UTC: se pasan a la hora de Monterrey (UTC-6)
+          Object.keys(d.by_court).forEach(function (k) {
+            d.by_court[k].forEach(function (b) {
+              if (b._loc) return;
+              b.start = P.aLocal(b.start); b.end = P.aLocal(b.end); b._loc = 1;
+            });
+          });
           return d;
         });
     },
@@ -98,9 +105,18 @@
       if (!L.length && !R.length && b && b.participants) { var p = clean(b.participants); L = p.slice(0, 2); R = p.slice(2, 4); }
       return { L: L, R: R };
     },
-    // Playtomic manda la hora local del club sin zona: se compara contra la hora local de Monterrey
+    // Hora actual de Monterrey (las reservas ya se pasaron de UTC a esta hora en today())
     localIso: function () {
       var d = new Date(new Date().toLocaleString('en-US', { timeZone: 'America/Monterrey' }));
+      var z = function (x) { return String(x).padStart(2, '0'); };
+      return d.getFullYear() + '-' + z(d.getMonth() + 1) + '-' + z(d.getDate()) + 'T' + z(d.getHours()) + ':' + z(d.getMinutes()) + ':' + z(d.getSeconds());
+    },
+    // "2026-12-16T01:00:00" (UTC) → "2026-12-15T19:00:00" (Monterrey). Si ya trae zona, se respeta.
+    aLocal: function (iso) {
+      if (!iso) return iso;
+      var s = String(iso), con = /(Z|[+-]\d\d:?\d\d)$/.test(s) ? s : s + 'Z', t = new Date(con);
+      if (isNaN(t)) return iso;
+      var d = new Date(t.toLocaleString('en-US', { timeZone: 'America/Monterrey' }));
       var z = function (x) { return String(x).padStart(2, '0'); };
       return d.getFullYear() + '-' + z(d.getMonth() + 1) + '-' + z(d.getDate()) + 'T' + z(d.getHours()) + ':' + z(d.getMinutes()) + ':' + z(d.getSeconds());
     },

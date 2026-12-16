@@ -1,0 +1,209 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0A0A0A">
+<title>Americanas · PÍCALE</title>
+<link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=DM+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="club.css">
+<style>
+.wrap{max-width:1180px;margin:0 auto;padding:14px 14px calc(110px + env(safe-area-inset-bottom))}
+h2{font-family:var(--display);font-size:20px;letter-spacing:1.5px;margin:16px 0 8px;color:var(--muted)}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{height:38px;min-width:46px;padding:0 12px;border-radius:10px;border:1px solid var(--line2);background:var(--bg3);color:var(--muted);font-family:var(--display);font-size:20px;letter-spacing:1px}
+.chip.on{border-color:var(--yellow);color:var(--yellow);background:rgba(212,240,0,.08)}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:12px}
+.ct{padding:14px;position:relative}
+.ct.live{border-color:rgba(94,232,122,.45)}
+.hd{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px}
+.hd b{font-family:var(--display);font-size:30px;letter-spacing:1px;line-height:1;white-space:nowrap}
+.st{white-space:nowrap}
+.acts .btn{white-space:nowrap}
+.st{font-size:11px;font-weight:700;letter-spacing:.5px;padding:4px 8px;border-radius:6px;background:var(--bg3);color:var(--muted)}
+.st.on{background:rgba(94,232,122,.15);color:var(--green)}
+.st.dirty{background:rgba(212,240,0,.14);color:var(--yellow)}
+.now{font-size:13px;color:var(--muted);min-height:34px;margin-bottom:8px;line-height:1.3}
+.now em{font-style:normal;color:var(--text);font-weight:600}
+.lbl{font-size:10px;letter-spacing:1px;color:var(--muted);font-weight:700;margin:6px 0 4px}
+input,textarea{width:100%;height:46px;border-radius:10px;border:1px solid var(--line2);background:var(--bg3);color:var(--text);padding:0 12px;font-size:16px;font-family:inherit}
+input:focus,textarea:focus{outline:none;border-color:var(--yellow)}
+.vs{text-align:center;font-family:var(--display);color:var(--muted);font-size:16px;margin:4px 0}
+.acts{display:grid;grid-template-columns:1fr auto;gap:8px;margin-top:10px}
+.acts .btn{height:46px;font-size:18px}
+.bar{position:fixed;left:0;right:0;bottom:0;padding:12px 14px calc(12px + env(safe-area-inset-bottom));background:rgba(10,10,10,.94);backdrop-filter:blur(10px);border-top:1px solid var(--line);display:flex;gap:10px;justify-content:center;z-index:6}
+.bar .btn{height:54px;font-size:22px;flex:1;max-width:380px;white-space:nowrap}
+.bar .btn.ghost{flex:0 0 auto;padding:0 18px}
+textarea{height:120px;padding:10px 12px;line-height:1.4;resize:vertical}
+details{margin-top:6px}summary{cursor:pointer;color:var(--muted);font-size:14px;padding:6px 0}
+.ronda{font-family:var(--display);font-size:20px;letter-spacing:1px;color:var(--yellow)}
+.hint{font-size:12px;color:var(--muted);margin-top:6px}
+</style>
+</head>
+<body>
+<div class="top">
+  <div><div class="logo">PÍCALE<span>.</span> <span style="color:var(--text);font-size:18px">AMERICANAS</span></div><div class="sub" id="clubName">—</div></div>
+  <div style="display:flex;gap:8px;align-items:center"><span class="ronda" id="ronda"></span><span class="pill" id="net"><i></i><span>—</span></span></div>
+</div>
+
+<div class="wrap">
+  <h2>CANCHAS DEL EVENTO</h2>
+  <div class="chips" id="chips"></div>
+
+  <details id="lista"><summary>📋 Parejas inscritas (para escribir rápido)</summary>
+    <textarea id="parejas" placeholder="Una pareja por línea, por ejemplo:&#10;Ana / Sofi&#10;Luis R. / Pablo"></textarea>
+    <div class="hint">Al escribir en una cancha te las va sugiriendo. Se guardan en este celular.</div>
+  </details>
+
+  <h2>PARTIDOS · escribe cada pareja como "Nombre / Nombre"</h2>
+  <div class="grid" id="grid"></div>
+  <datalist id="dl"></datalist>
+</div>
+
+<div class="bar">
+  <button class="btn ghost" onclick="limpiar()">LIMPIAR</button>
+  <button class="btn" id="todo" onclick="todas()">▶ PONER TODAS</button>
+</div>
+<div class="toast" id="toast"></div>
+
+<script src="club.js"></script>
+<script>
+var P = PICALE_CLUB, club = P.club();
+var KEY = 'picale_americana_' + club.id;
+function $(id){ return document.getElementById(id); }
+function toast(t){ var e=$('toast'); e.textContent=t; e.classList.add('show'); clearTimeout(e._t); e._t=setTimeout(function(){e.classList.remove('show');},2600); }
+function net(ok, txt){ var n=$('net'); n.className='pill '+(ok?'ok':'bad'); n.lastChild.textContent=txt; }
+function cfg(){ try { return JSON.parse(localStorage.getItem(KEY) || '{}'); } catch(e){ return {}; } }
+function save(o){ var c = cfg(); for (var k in o) c[k] = o[k]; try { localStorage.setItem(KEY, JSON.stringify(c)); } catch(e){} }
+$('clubName').textContent = club.name;
+
+var usadas = cfg().canchas || club.courts.slice(0, 4).map(function(c){ return c.n; });
+var vivo = {};     // cancha -> {id, izq, der}
+
+// ── canchas del evento ──
+function chips(){
+  $('chips').innerHTML = club.courts.map(function(c){
+    return '<button class="chip' + (usadas.indexOf(c.n) >= 0 ? ' on' : '') + '" data-n="' + c.n + '">' + c.n + '</button>';
+  }).join('');
+  [].forEach.call(document.querySelectorAll('.chip'), function(b){ b.onclick = function(){
+    var n = +b.dataset.n, i = usadas.indexOf(n);
+    if (i >= 0) usadas.splice(i, 1); else usadas.push(n);
+    usadas.sort(function(a, b){ return a - b; }); save({ canchas: usadas }); chips(); grid();
+  }; });
+}
+
+// ── parejas sugeridas ──
+$('parejas').value = cfg().parejas || '';
+$('parejas').oninput = function(){ save({ parejas: this.value }); dl(); };
+function dl(){
+  var l = $('parejas').value.split('\n').map(function(s){ return s.trim(); }).filter(Boolean);
+  $('dl').innerHTML = l.map(function(s){ return '<option value="' + P.esc(s) + '">'; }).join('');
+}
+dl();
+
+// ── tarjetas por cancha ──
+function grid(){
+  var borr = cfg().borrador || {};
+  $('grid').innerHTML = usadas.map(function(n){
+    var b = borr[n] || {};
+    return '<div class="card ct" id="c' + n + '">' +
+      '<div class="hd"><b>CANCHA ' + n + '</b><span class="st" id="st' + n + '">…</span></div>' +
+      '<div class="now" id="now' + n + '"></div>' +
+      '<div class="lbl">PAREJA IZQUIERDA</div><input list="dl" id="L' + n + '" placeholder="Nombre / Nombre" value="' + P.esc(b.L || '') + '" autocomplete="off">' +
+      '<div class="vs">VS</div>' +
+      '<div class="lbl">PAREJA DERECHA</div><input list="dl" id="R' + n + '" placeholder="Nombre / Nombre" value="' + P.esc(b.R || '') + '" autocomplete="off">' +
+      '<div class="acts"><button class="btn" onclick="poner(' + n + ')">▶ PONER</button><button class="btn ghost" onclick="quitar(' + n + ')" title="Quitar de la pantalla">■</button></div>' +
+    '</div>';
+  }).join('') || '<div class="hint">Elige arriba las canchas del evento.</div>';
+  usadas.forEach(function(n){
+    ['L', 'R'].forEach(function(s){
+      $(s + n).oninput = function(){ var b = cfg().borrador || {}; b[n] = b[n] || {}; b[n][s] = this.value; save({ borrador: b }); pintar(n); };
+      $(s + n).onkeydown = function(e){ if (e.key === 'Enter') { if (s === 'L') $('R' + n).focus(); else poner(n); } };
+    });
+    pintar(n);
+  });
+}
+function partes(txt){
+  var p = String(txt || '').split(/\s*[\/,&+]\s*|\s+y\s+/i).map(function(s){ return s.trim(); }).filter(Boolean);
+  return [p[0] || '', p.slice(1).join(' ') || ''];
+}
+function pintar(n){
+  var v = vivo[n], st = $('st' + n), now = $('now' + n), card = $('c' + n);
+  if (!st) return;
+  var L = ($('L' + n).value || '').trim(), R = ($('R' + n).value || '').trim();
+  var igual = v && v.izq === partes(L).filter(Boolean).join(' / ') && v.der === partes(R).filter(Boolean).join(' / ');
+  card.classList.toggle('live', !!v);
+  if (v) {
+    now.innerHTML = 'En pantalla: <em>' + P.esc(v.izq || '—') + '</em> vs <em>' + P.esc(v.der || '—') + '</em>';
+    st.textContent = (L || R) && !igual ? 'SIN PONER' : '● EN PANTALLA';
+    st.className = 'st ' + ((L || R) && !igual ? 'dirty' : 'on');
+  } else {
+    now.textContent = 'Sin partido en pantalla';
+    st.textContent = L || R ? 'LISTO' : 'LIBRE';
+    st.className = 'st' + (L || R ? ' dirty' : '');
+  }
+}
+
+// ── estado real de cada cancha ──
+function leer(){
+  var cs = usadas.map(function(n){ return P.court(club, n); }), bien = 0;
+  return Promise.all(cs.map(function(c){
+    return P.active(c).then(function(id){
+      bien++;
+      if (!id) { delete vivo[c.n]; return; }
+      return P.match(id).then(function(d){
+        var s = d && d.state || {};
+        vivo[c.n] = { id: id, izq: [s.left_p1, s.left_p2].filter(Boolean).join(' / '), der: [s.right_p1, s.right_p2].filter(Boolean).join(' / ') };
+      });
+    }).catch(function(){});
+  })).then(function(){ net(bien > 0 || !cs.length, bien > 0 || !cs.length ? 'Conectado' : 'Sin conexión'); usadas.forEach(pintar); });
+}
+
+// ── poner / quitar ──
+function poner(n, quiet){
+  var L = partes($('L' + n).value), R = partes($('R' + n).value);
+  if (!L[0] || !R[0]) { if (!quiet) toast('Cancha ' + n + ': escribe las dos parejas'); return Promise.resolve(false); }
+  var c = P.court(club, n), st = $('st' + n);
+  st.textContent = 'PONIENDO…'; st.className = 'st dirty';
+  return P.active(c).then(function(id){
+    return id ? P.event(id, 'MATCH_FINISHED', 'americanas').catch(function(){}) : null;
+  }).then(function(){
+    return P.create(club, c, { l1: L[0], l2: L[1], r1: R[0], r2: R[1], server: 'left', mode: 'traditional', stb: false });
+  }).then(function(d){
+    if (!d || !d.match_id) throw new Error();
+    vivo[n] = { id: d.match_id, izq: L.filter(Boolean).join(' / '), der: R.filter(Boolean).join(' / ') };
+    pintar(n); if (!quiet) toast('Cancha ' + n + ' en pantalla');
+    return true;
+  }).catch(function(){ toast('No se pudo poner la cancha ' + n); pintar(n); return false; });
+}
+var avisoQuitar = {};
+function quitar(n){
+  if (!vivo[n]) { $('L' + n).value = ''; $('R' + n).value = ''; borrar(n); pintar(n); return; }
+  if (!avisoQuitar[n]) { avisoQuitar[n] = 1; toast('Toca ■ otra vez para quitar la cancha ' + n + ' de la pantalla'); setTimeout(function(){ avisoQuitar[n] = 0; }, 3000); return; }
+  avisoQuitar[n] = 0;
+  P.event(vivo[n].id, 'MATCH_FINISHED', 'americanas').catch(function(){}).then(function(){ delete vivo[n]; pintar(n); toast('Cancha ' + n + ' libre'); });
+}
+function borrar(n){ var b = cfg().borrador || {}; delete b[n]; save({ borrador: b }); }
+function todas(){
+  var listos = usadas.filter(function(n){ return partes($('L' + n).value)[0] && partes($('R' + n).value)[0]; });
+  if (!listos.length) return toast('Escribe al menos una cancha');
+  $('todo').disabled = true;
+  Promise.all(listos.map(function(n){ return poner(n, true); })).then(function(r){
+    var ok = r.filter(Boolean).length;
+    var c = cfg(); save({ ronda: (c.ronda || 0) + 1 }); ronda();
+    toast(ok === listos.length ? '✅ ' + ok + ' canchas en pantalla' : ok + ' de ' + listos.length + ' canchas puestas');
+  }).then(function(){ $('todo').disabled = false; });
+}
+var avisoLimpiar = false;
+function limpiar(){
+  if (!avisoLimpiar) { avisoLimpiar = true; toast('Toca LIMPIAR otra vez: borra lo escrito (lo que está en pantalla se queda)'); setTimeout(function(){ avisoLimpiar = false; }, 3000); return; }
+  avisoLimpiar = false;
+  save({ borrador: {} }); grid(); $('L' + (usadas[0] || 1)) && $('L' + usadas[0]).focus();
+}
+function ronda(){ var r = cfg().ronda; $('ronda').textContent = r ? 'RONDA ' + r : ''; }
+
+chips(); grid(); ronda(); leer();
+setInterval(leer, 6000);
+</script>
+</body>
+</html>
